@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install linting tools
+        run: npm install --no-audit --no-fund
+
+      - name: Lint HTML
+        run: npm run lint:html
+
+      - name: Lint CSS
+        if: ${{ !cancelled() }}
+        run: npm run lint:css
+
+      - name: Lint JavaScript
+        if: ${{ !cancelled() }}
+        run: npm run lint:js
+
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli
+
+      - name: Install testing tools
+        run: npm install --no-audit --no-fund
+
+      - name: Run front-end unit tests
+        run: npm run test:unit
+
+      - name: Start MySQL and load test data
+        if: ${{ !cancelled() }}
+        run: |
+          sudo systemctl start mysql.service
+          mysql -uroot -proot < tests/integration/setup.sql
+
+      - name: Start PHP API server
+        if: ${{ !cancelled() }}
+        run: |
+          nohup php -S 127.0.0.1:8000 -t api > /tmp/php-server.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -s -o /dev/null http://127.0.0.1:8000/Login.php; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/php-server.log
+          exit 1
+
+      - name: Run API integration tests
+        if: ${{ !cancelled() }}
+        env:
+          API_BASE_URL: http://127.0.0.1:8000
+        run: npm run test:integration
+
+      - name: Show PHP server log
+        if: ${{ failure() }}
+        run: cat /tmp/php-server.log
