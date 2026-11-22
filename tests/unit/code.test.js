@@ -36,25 +36,33 @@ class FakeXMLHttpRequest {
   }
 }
 
-function setGlobal(name, value) {
-  window.eval(`${name} = ${JSON.stringify(value)};`);
+function loadApp() {
+  const exports = `
+    return {
+      doLogin,
+      saveCookie,
+      readCookie,
+      doLogout,
+      addColor,
+      searchColor,
+      get userId() { return userId; },
+      set userId(value) { userId = value; },
+      get firstName() { return firstName; },
+      set firstName(value) { firstName = value; },
+      get lastName() { return lastName; },
+      set lastName(value) { lastName = value; }
+    };
+  `;
+  return new Function(`${source}\n${exports}`)();
 }
 
-function getGlobal(name) {
-  return window.eval(name);
-}
-
-beforeAll(() => {
-  window.eval(source);
-});
+let app;
 
 beforeEach(() => {
   requests = [];
   window.XMLHttpRequest = FakeXMLHttpRequest;
   document.body.innerHTML = "";
-  setGlobal("userId", 0);
-  setGlobal("firstName", "");
-  setGlobal("lastName", "");
+  app = loadApp();
 });
 
 describe("addColor", () => {
@@ -63,9 +71,9 @@ describe("addColor", () => {
       <input type="text" id="colorText" value="Blue">
       <span id="colorAddResult"></span>
     `;
-    setGlobal("userId", 3);
+    app.userId = 3;
 
-    window.addColor();
+    app.addColor();
 
     expect(requests).toHaveLength(1);
     const xhr = requests[0];
@@ -81,7 +89,7 @@ describe("addColor", () => {
       <span id="colorAddResult"></span>
     `;
 
-    window.addColor();
+    app.addColor();
     requests[0].respond(200, { error: "" });
 
     expect(document.getElementById("colorAddResult").innerHTML).toBe("Color has been added");
@@ -95,9 +103,9 @@ describe("searchColor", () => {
       <span id="colorSearchResult"></span>
       <p id="colorList"></p>
     `;
-    setGlobal("userId", 5);
+    app.userId = 5;
 
-    window.searchColor();
+    app.searchColor();
 
     expect(requests).toHaveLength(1);
     expect(requests[0].method).toBe("POST");
@@ -112,7 +120,7 @@ describe("searchColor", () => {
       <p id="colorList"></p>
     `;
 
-    window.searchColor();
+    app.searchColor();
     requests[0].respond(200, { results: ["Blue", "Light Blue"], error: "" });
 
     const list = document.getElementById("colorList");
@@ -131,7 +139,7 @@ describe("doLogin", () => {
       <span id="loginResult"></span>
     `;
 
-    window.doLogin();
+    app.doLogin();
 
     expect(requests).toHaveLength(1);
     expect(requests[0].method).toBe("POST");
@@ -146,30 +154,30 @@ describe("doLogin", () => {
       <span id="loginResult"></span>
     `;
 
-    window.doLogin();
+    app.doLogin();
     requests[0].respond(200, { id: 0, firstName: "", lastName: "", error: "No Records Found" });
 
     expect(document.getElementById("loginResult").innerHTML).toBe("User/Password combination incorrect");
-    expect(getGlobal("userId")).toBe(0);
+    expect(app.userId).toBe(0);
   });
 });
 
 describe("saveCookie and readCookie", () => {
   test("store the logged in user and read it back", () => {
-    setGlobal("firstName", "Jane");
-    setGlobal("lastName", "Doe");
-    setGlobal("userId", 7);
+    app.firstName = "Jane";
+    app.lastName = "Doe";
+    app.userId = 7;
 
-    window.saveCookie();
+    app.saveCookie();
 
-    setGlobal("firstName", "");
-    setGlobal("lastName", "");
-    setGlobal("userId", 0);
+    app.firstName = "";
+    app.lastName = "";
+    app.userId = 0;
 
-    window.readCookie();
+    app.readCookie();
 
-    expect(getGlobal("firstName")).toBe("Jane");
-    expect(getGlobal("lastName")).toBe("Doe");
-    expect(getGlobal("userId")).toBe(7);
+    expect(app.firstName).toBe("Jane");
+    expect(app.lastName).toBe("Doe");
+    expect(app.userId).toBe(7);
   });
 });
